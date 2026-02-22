@@ -23,3 +23,11 @@ export async function loadProjects(): Promise<Project[]> {
     return [];
   }
 }
+// ⭐ DetailScreen için: güncellenmiş listeyi kaydetmek
+export async function saveProjects(projects: Project[]) {
+  try {
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+  } catch (error) {
+    console.log("Save all error:", error);
+  }
+}
