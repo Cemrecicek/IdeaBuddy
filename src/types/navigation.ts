@@ -1,9 +1,6 @@
-import type { Project } from "./project";
-
 export type RootStackParamList = {
-  Home: { newProject?: Project } | undefined;
-  Detail: undefined;
+  Home: undefined;                       
+  Detail: { projectId: string; changed?: boolean };          
   Create: undefined;
-  Edit: undefined;
-  Settings: undefined;
+  Edit: { projectId: string };
 };
