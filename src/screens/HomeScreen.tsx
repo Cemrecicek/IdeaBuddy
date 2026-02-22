@@ -1,11 +1,14 @@
 import React from "react";
-import { useLayoutEffect, useEffect, useState } from "react";
+import {  useEffect, useState } from "react";
 import { loadProjects } from "../utils/storage";
 import { View, Text, TouchableOpacity, Button, FlatList, Dimensions } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../types/navigation";
 import Card from "../components/Card";
-
+import type { Project } from "../types/project";
+import EmptyState from "../components/EmptyState";
+import SearchBar from "../components/SearchBar";
+import FilterModal, { type Filters } from "../components/FilterModal";
 
 
 type Props = NativeStackScreenProps<RootStackParamList, "Home">;
@@ -13,49 +16,97 @@ type Props = NativeStackScreenProps<RootStackParamList, "Home">;
 const { width } = Dimensions.get("window");
 const CARD_WIDTH = (width - 48) / 2; // 16 padding + 16 spacing
 
+function stripHTML(html: string) {
+  if (!html) return "";
 
-export default function HomeScreen({ navigation ,route}: Props) {
-  const [projects, setProjects] = useState<any[]>([]);
+  return html
+    .replace(/<li>/g, " ")
+    .replace(/<\/li>/g, " ")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+}
 
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () => (
-        <TouchableOpacity onPress={() => navigation.navigate("Create")}>
-          <Text style={{ fontSize: 26, paddingRight: 8 }}>＋</Text>
-        </TouchableOpacity>
-      ),
-    });
+
+export default function HomeScreen({ navigation, route }: Props) {
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [searchText, setSearchText] = useState("");
+
+  const [filters, setFilters] = useState<Filters>({
+    important: false,
+    checklist: false,
+    newest: false,
+  });
+
+  const [filterVisible, setFilterVisible] = useState(false);
+
+
+  useEffect(() => {
+    async function fetchData() {
+      const stored = await loadProjects();
+      setProjects(stored);
+    }
+
+    const unsubscribe = navigation.addListener("focus", fetchData);
+
+    return unsubscribe;
   }, [navigation]);
 
-useEffect(() => {
-  async function fetchData() {
-    const stored = await loadProjects();
-    setProjects(stored);
-  }
 
-  const unsubscribe = navigation.addListener("focus", fetchData);
+  const filteredProjects = projects.filter((project) => {
+    if (!searchText.trim()) return true;
 
-  return unsubscribe;
-}, [navigation]);
+    const query = searchText.toLowerCase();
 
-useEffect(() => {
-  if (route.params?.newProject) {
-    setProjects(prev => [route.params!.newProject!, ...prev]);
+    const titleMatch = project.title.toLowerCase().includes(query);
 
-    navigation.setParams({ newProject: undefined });
-  }
-}, [route.params]);
+    const noteMatch = stripHTML(project.note || "").includes(query);
+
+    const checklistMatch =
+      project.checklist?.some((item) =>
+        item.text?.toLowerCase().includes(query)
+      ) ?? false;
+
+    return titleMatch || noteMatch || checklistMatch;
+  });
+
+  const sortedProjects = [...filteredProjects].sort((a, b) => {
+    if (a.isImportant && !b.isImportant) return -1;
+    if (!a.isImportant && b.isImportant) return 1;
+    return 0;
+  });
+
+
 
 
   return (
-    <View style={{ flex: 1, padding: 16 }}>
+    <View style={{ flex: 1, padding: 16, backgroundColor: "#F7F8FA" }}>
+      <SearchBar
+        value={searchText}
+        onChange={setSearchText}
+      />
+
       <FlatList
-        data={projects}
+        data={sortedProjects}
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={{ justifyContent: "space-between" }}
+        ListEmptyComponent={
+          searchText ? (
+            <EmptyState text="Bu kelimeyle eşleşen bir not yok" />
+          ) : (
+            <EmptyState />
+          )
+        }
+
         renderItem={({ item }) => (
-          <View style={{ width: CARD_WIDTH }}>
+          <TouchableOpacity
+            activeOpacity={1}
+            style={{ width: CARD_WIDTH }}
+            onPress={() => navigation.navigate("Detail", { projectId: item.id })}
+          >
             <Card
               title={item.title}
               note={item.note}
@@ -63,7 +114,7 @@ useEffect(() => {
               color={item.color}
               isImportant={item.isImportant}
             />
-          </View>
+          </TouchableOpacity>
         )}
       />
     </View>
